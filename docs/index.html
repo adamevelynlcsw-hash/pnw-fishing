@@ -40,7 +40,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
 .list{display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow:auto;padding-right:4px}
-.item{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink);font:inherit;cursor:pointer;min-height:44px}
+.item{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink);font:inherit;cursor:pointer;min-height:44px;flex:none}
 .item[aria-current=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
 .dot{width:12px;height:12px;border-radius:50%}
 .o{background:var(--open)}.c{background:var(--closed)}.k{background:var(--check)}
