@@ -2,13 +2,15 @@
 
 A fishing map and catch log for rivers, lakes, saltwater and shellfish beaches within about 90 minutes of Granite Falls, Washington.
 
-The app runs as a Claude page. This repo keeps a copy of it and a record of trips, day-out plans, catches and favorite spots, updated each time a plan is refreshed.
+The app runs as a Claude page (with catch log, favorites, trips and rule checks). A read-only copy is on the web at https://adamevelynlcsw-hash.github.io/pnw-fishing/ with the map, waters, rules, bite times, tides and setups.
+
+This repo keeps a copy of the app and a record of trips, day-out plans, catches and favorite spots, updated each time a plan is refreshed.
 
 ## What's here
 
 | Folder | What it holds |
 |---|---|
-| `site/` | The page (`index.html`) and its data: `waters.json` (122 waters and beaches), `setups.json` (18 rod, reel and rig setups), `tides.json` (high and low tides for 25 NOAA stations through 2027), `basemap.json` (map outline). |
+| `docs/` | The page (`index.html`) and its data: `waters.json` (122 waters and beaches), `setups.json` (18 rod, reel and rig setups), `tides.json` (high and low tides for 25 NOAA stations through 2027), `basemap.json` (map outline). |
 | `plans/` | One folder per trip or day out: the plan as readable Markdown plus the raw JSON. |
 | `log/` | Catches and favorite spots as CSV (opens in Google My Maps or a spreadsheet) and KML. |
 | `tools/` | `export.py`, which turns the page's saved data into the files above. |

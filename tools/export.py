@@ -55,7 +55,7 @@ def water_md(w, updates):
     return "\n".join(lines)
 
 def base_waters(repo):
-    p = os.path.join(repo, "site", "waters.json")
+    p = os.path.join(repo, "docs", "waters.json")
     if not os.path.exists(p):
         return {}
     raw = json.load(open(p))
