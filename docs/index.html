@@ -69,6 +69,22 @@ label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:15px}
 form .cols{margin-bottom:10px}
 table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px;align-items:start;margin-top:8px}
+.gcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;scroll-margin-top:80px}
+.gcard h3{margin:10px 0 2px}.gcard p{margin:6px 0}.gcard ol{padding-left:22px;margin:6px 0}.gcard li{margin:2px 0}
+.gcard.flash{outline:3px solid var(--acc);outline-offset:2px}
+.gfig{background:var(--bg);border-radius:8px;overflow:hidden}
+.gsearch{max-width:520px;margin:6px 0 10px}.gsearch input{width:100%}
+@media(max-width:700px){#gCats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}#gCats button{flex:none}}
+a.gl{color:inherit;text-decoration:underline dotted var(--acc2);text-decoration-thickness:2px;text-underline-offset:3px}
+svg.fig{display:block;width:100%;height:auto;max-height:200px}
+.fig .k{stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;background:none}
+.fig .a{stroke:var(--acc);fill:none;stroke-width:2.5;stroke-linecap:round}
+.fig .af{fill:var(--acc)}.fig .s{fill:var(--ink)}.fig .wh{fill:var(--card);stroke:var(--ink);stroke-width:1.5}
+.fig .w{fill:var(--water)}.fig .l{fill:var(--land)}.fig .r{stroke:var(--river);fill:none;stroke-width:2}.fig .d{fill:light-dark(#8fb9c6,#1f4a5e)}
+.fig .h{fill:var(--acc);opacity:.3}.fig .m{stroke:var(--mute);fill:none;stroke-width:1.2;stroke-dasharray:4 3}
+.fig text{fill:var(--mute);font-size:11px;font-family:"Source Sans 3",system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.fig text.b{fill:var(--ink);font-weight:600}
 .hide{display:none!important}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:10px 16px;border-radius:10px;z-index:2000;max-width:90vw}
 svg text{fill:var(--mute);font-size:12px}
@@ -88,6 +104,7 @@ svg text{fill:var(--mute);font-size:12px}
 <button data-v="log">Catch log</button>
 <button data-v="trip">Trip and day out</button>
 <button data-v="gear">My gear</button>
+<button data-v="guide">Guide</button>
 </nav>
 
 <section id="v-waters">
@@ -225,6 +242,14 @@ svg text{fill:var(--mute);font-size:12px}
 </div>
 </div>
 </section>
+<section id="v-guide" class="hide">
+<h2>Guide</h2>
+<p class="small">Gear, knots, water features and rules words, each with a drawing. Underlined words elsewhere in the app link here.</p>
+<div class="gsearch"><label for="gq">Search the guide</label><input id="gq" type="search" placeholder="drag, seam, palomar, escape ring" autocomplete="off" spellcheck="false"></div>
+<div class="row chips" id="gCats" role="group" aria-label="Filter by category"></div>
+<p class="small" id="gCount" aria-live="polite"></p>
+<div id="gList" class="glist"></div>
+</section>
 <p class="small" id="dbState" style="margin-top:20px"></p>
 <p class="small">Basemap outline: Natural Earth. Tide predictions: NOAA harmonic constants via the Neaps tide database. Rules: WDFW and WA DOH. Drive times are estimates.</p>
 </div>
@@ -313,7 +338,7 @@ function renderList(){
 }
 $('list').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)select(b.dataset.id,false)});
 function monthsRow(ms){const now=new Date().getMonth()+1;return '<div class="months">'+MONTHS.map((m,i)=>`<span class="${(ms||[]).includes(i+1)?'on':''} ${i+1===now?'now':''}">${m}</span>`).join('')+'</div>'}
-function field(lbl,v){return v?`<dt>${esc(lbl)}</dt><dd>${esc(v)}</dd>`:''}
+function field(lbl,v){return v?`<dt>${esc(lbl)}</dt><dd>${gl(v)}</dd>`:''}
 function srcLinks(arr){const a=(arr||[]).map(safeUrl).filter(Boolean);return a.length?'<p class="small">Sources: '+a.map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a>`).join(', ')+'</p>':''}
 function select(id,fromMap){
   sel=id;const w=W.find(x=>x.id===id);if(!w)return;
@@ -324,13 +349,13 @@ function select(id,fromMap){
   <div class="row"><button class="btn" id="dFav">${isFav?'★ Favorite':'☆ Add favorite'}</button><button class="btn" id="dDay">${inDay?'In day out':'Add to day out'}</button><button class="btn p" id="dCheck">Check now</button><button class="btn" id="dBite">Bite times here</button></div>
   <p class="small" id="dCheckMsg">Rules last checked ${esc(checked||'unknown')}${u?' by Check now':''}${age!=null?' ('+age+' days ago)':''}.</p>`;
   if(age!=null&&age>21)h+=`<div class="warn">These rules are ${age} days old. Seasons and emergency rules change; press Check now before you go.</div>`;
-  if(u&&u.emergency||w.emergency)h+=`<div class="warn bad"><b>Emergency rule:</b> ${esc((u&&u.emergency)||w.emergency)}</div>`;
+  if(u&&u.emergency||w.emergency)h+=`<div class="warn bad"><b>Emergency rule:</b> ${gl((u&&u.emergency)||w.emergency)}</div>`;
   if(w.doh||u&&u.doh){const d=(u&&u.doh)||w.doh;h+=`<div class="warn ${/clos/i.test(d.status||'')?'bad':''}"><b>DOH shellfish safety:</b> ${esc(d.status)}${d.notes?' · '+esc(d.notes):''} <span class="small">(checked ${esc(d.checked||checked)}). Check the DOH map on the day, or call 1-800-562-5632.</span></div>`}
-  if(w.why)h+=`<p><b>Why go:</b> ${esc(w.why)}</p>`;
-  if(w.species&&w.species.length){h+='<h3>What and when</h3>'+w.species.map(sp=>`<div class="sp"><b>${esc(sp.name)}</b> <span class="small">${esc(sp.notes||'')}</span>${monthsRow(sp.months)}</div>`).join('')}
+  if(w.why)h+=`<p><b>Why go:</b> ${gl(w.why)}</p>`;
+  if(w.species&&w.species.length){h+='<h3>What and when</h3>'+w.species.map(sp=>`<div class="sp"><b>${esc(sp.name)}</b> <span class="small">${gl(sp.notes||'')}</span>${monthsRow(sp.months)}</div>`).join('')}
   h+='<h3>Rules</h3><dl>'+field('Season',(u&&u.season)||w.season)+field('Rules',(u&&u.rules)||w.rules)+field('Stocking',w.stocking)+'</dl>';
-  if(u&&u.reports)h+=`<p><b>Latest report (${esc(u.checked)}):</b> ${esc(u.reports)}</p>`;
-  else if(w.reports)h+=`<p><b>Reports:</b> ${esc(w.reports)}</p>`;
+  if(u&&u.reports)h+=`<p><b>Latest report (${esc(u.checked)}):</b> ${gl(u.reports)}</p>`;
+  else if(w.reports)h+=`<p><b>Reports:</b> ${gl(w.reports)}</p>`;
   h+='<h3>Gear and tips</h3><dl>'+field('Gear',w.gear)+field('Tips',w.tips)+field('Wildlife',w.wildlife)+'</dl>';
   const sug=SET.setups.filter(st=>matchSetup(st,w)).slice(0,4);
   if(sug.length)h+='<p><b>Setups for this water:</b> '+sug.map(st=>`<a href="#" data-setup="${esc(st.id)}">${esc(st.method)} (${esc(st.target)})</a>`).join(' · ')+'</p>';
@@ -439,14 +464,14 @@ const tideRO=new ResizeObserver(()=>{if(!$('v-bite').classList.contains('hide'))
 let setupF='All';
 function renderSetups(){
   $('setupChecked').textContent='Gear rules checked against WDFW '+(SET.checked||'')+'. A water\'s own listing always wins; check it on the Waters tab.';
-  $('gearRules').innerHTML=SET.general.map(g=>`<li>${esc(g)}</li>`).join('');
+  $('gearRules').innerHTML=SET.general.map(g=>`<li>${gl(g)}</li>`).join('');
   const groups=['All','River','Lake','Salt','Shellfish'];
   $('setupFilter').innerHTML=groups.map(g=>`<button data-g="${g}" aria-pressed="${g===setupF}">${g}</button>`).join('');
   const grp=s=>['crab','clams','oysters'].includes(s.id)?'Shellfish':['salmon-jig','mooch','squid','perch-flat'].includes(s.id)?'Salt':['lake-trout-bait','kokanee','lake-troll','bass'].includes(s.id)?'Lake':'River';
   $('setupList').innerHTML=SET.setups.filter(s=>setupF==='All'||grp(s)===setupF).map(s=>{
     const mine=gear.filter(g=>(g.fits||[]).includes(s.id));
     const rows=[['Rod',s.rod],['Reel',s.reel],['Line',s.line],['Leader',s.leader]].filter(r=>r[1]&&r[1]!=='None');
-    return `<div class="setup" id="s-${esc(s.id)}"><h3>${esc(s.target)} · ${esc(s.method)}</h3><p class="small">${esc(s.where)}</p><dl>${rows.map(r=>field(r[0],r[1])).join('')}${field(s.rod==='None'?'Gear':'Rig',s.rig)}</dl><div class="warn"><b>Rules:</b> ${esc(s.rules)}</div><p class="small">${mine.length?'From your gear: '+mine.map(g=>esc(g.name)).join(', '):'Nothing in your gear marked for this yet.'}</p></div>`}).join('');
+    return `<div class="setup" id="s-${esc(s.id)}"><h3>${esc(s.target)} · ${esc(s.method)}</h3><p class="small">${esc(s.where)}</p><dl>${rows.map(r=>field(r[0],r[1])).join('')}${field(s.rod==='None'?'Gear':'Rig',s.rig)}</dl><div class="warn"><b>Rules:</b> ${gl(s.rules)}</div><p class="small">${mine.length?'From your gear: '+mine.map(g=>esc(g.name)).join(', '):'Nothing in your gear marked for this yet.'}</p></div>`}).join('');
 }
 $('setupFilter').addEventListener('click',e=>{const b=e.target.closest('button');if(b){setupF=b.dataset.g;renderSetups()}});
 
@@ -587,12 +612,48 @@ function renderGear(){
 }
 $('gearList').addEventListener('click',e=>{const b=e.target.closest('[data-gd]');if(!b)return;if(b.dataset.armed)col('gear').doc(b.dataset.gd).delete().catch(()=>toast('Remove failed'));else{b.dataset.armed=1;b.textContent='Tap to confirm'}});
 
+/* ---------- guide (glossary) ---------- */
+let GL=null,glRe=null,glMap={},gCat='all';
+function buildLinker(){
+  const ph=[];for(const t of GL.terms)for(const l of (t.link||[])){const k=l.toLowerCase();if(!(k in glMap)){glMap[k]=t.id;ph.push(k)}}
+  ph.sort((a,b)=>b.length-a.length);
+  if(ph.length)glRe=new RegExp('(?<![\\w-])('+ph.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(s?)(?![\\w-])','gi');
+}
+function gl(text,skip){
+  text=String(text??'');if(!glRe)return esc(text);
+  const used=new Set(skip?[skip]:[]);let out='',last=0;glRe.lastIndex=0;let m;
+  while((m=glRe.exec(text))){const id=glMap[m[1].toLowerCase()];out+=esc(text.slice(last,m.index));
+    if(id&&!used.has(id)){used.add(id);const t=GL.terms.find(x=>x.id===id);out+=`<a href="#g-${esc(id)}" class="gl" data-g="${esc(id)}" title="${esc(t?t.short:'')}">${esc(m[0])}</a>`}else out+=esc(m[0]);
+    last=m.index+m[0].length}
+  return out+esc(text.slice(last));
+}
+function renderGuide(){
+  if(!GL)return;
+  const cats=[{id:'all',name:'All'},...GL.cats];
+  $('gCats').innerHTML=cats.map(c=>`<button data-c="${esc(c.id)}" aria-pressed="${c.id===gCat}">${esc(c.name)}</button>`).join('');
+  const q=$('gq').value.trim().toLowerCase();
+  const catName=Object.fromEntries(GL.cats.map(c=>[c.id,c.name]));
+  const rows=GL.terms.filter(t=>(gCat==='all'||t.cat===gCat)&&(!q||[t.term,...(t.aka||[]),t.short,t.body].join(' ').toLowerCase().includes(q)));
+  $('gCount').textContent=rows.length===GL.terms.length?`${rows.length} entries`:`${rows.length} of ${GL.terms.length} entries`+(rows.length?'':'. Try a shorter word or pick All.');
+  $('gList').innerHTML=rows.map(t=>`<article class="gcard" id="g-${esc(t.id)}" tabindex="-1"><div class="gfig">${t.fig}</div><h3>${esc(t.term)}</h3><p class="small">${esc(catName[t.cat]||'')}${t.aka&&t.aka.length?' · also called '+esc(t.aka.join(', ')):''}</p><p><b>${esc(t.short)}</b></p><p>${gl(t.body,t.id)}</p>${t.steps&&t.steps.length?'<ol>'+t.steps.map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>':''}${t.tip?`<p class="small"><b>Tip:</b> ${gl(t.tip,t.id)}</p>`:''}</article>`).join('');
+}
+function openGuide(id){
+  gCat='all';$('gq').value='';renderGuide();show('guide');
+  const el=$('g-'+id);if(!el)return;
+  el.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  el.focus({preventScroll:true});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2500);
+}
+$('gCats').addEventListener('click',e=>{const b=e.target.closest('button');if(b){gCat=b.dataset.c;renderGuide()}});
+$('gq').addEventListener('input',renderGuide);
+document.addEventListener('click',e=>{const a=e.target.closest('a.gl');if(!a)return;e.preventDefault();openGuide(a.dataset.g)});
+
 /* ---------- data loading ---------- */
 const col=n=>db.collection(`data/users/${uid}/lists/${n}`);
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return r.json()}
-Promise.all([getJSON('waters.json'),getJSON('basemap.json'),getJSON('setups.json')]).then(([w,b,s])=>{
-  W=w;SET=s;drawBase(b);fillForms();renderList();renderSetups();drawMine();
+Promise.all([getJSON('waters.json'),getJSON('basemap.json'),getJSON('setups.json'),getJSON('glossary.json').catch(()=>null)]).then(([w,b,s,g])=>{
+  W=w;SET=s;if(g){GL=g;buildLinker();renderGuide()}drawBase(b);fillForms();renderList();renderSetups();drawMine();
   let tab='waters';try{tab=localStorage.getItem('pnwTab')||'waters'}catch(e){}show(tab);
+  if(/^#g-[\w-]+$/.test(location.hash)&&GL)openGuide(location.hash.slice(3));
 }).catch(e=>{$('count').textContent='Could not load the waters data: '+e.message});
 getJSON('tides.json').then(t=>{TIDES=t.stations||[];if(!$('v-bite').classList.contains('hide'))renderBite()}).catch(()=>{});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{getJSON('basemap.json').then(drawBase);drawWaters();drawMine()});
@@ -623,6 +684,6 @@ new MutationObserver(()=>{getJSON('basemap.json').then(drawBase);drawWaters();dr
 })();
 }
 </script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#catchForm input,#catchForm textarea,#catchForm select,#gearForm input,#gearForm select,#tName,#tStart,#tEnd,#tRad,#tLL,#favName').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#catchForm input,#catchForm textarea,#catchForm select,#gearForm input,#gearForm select,#tName,#tStart,#tEnd,#tRad,#tLL,#favName,#gq').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
