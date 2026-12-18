@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PNW fishing map</title>
+<meta name="claude:search" content="An interactive fishing map and catch log for rivers, lakes, saltwater and shellfish beaches in northwest Washington's Puget Sound region. Tap a water to see species by month, current rules with the date they were checked, gear, access points and bite times; log catches, save favorite spots, plan trips and export to Google My Maps. Dark river-blue map with salmon-orange accents, like a fishing atlas or a solunar table app.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f7f6,#0b1a20);--ink:light-dark(#0e2530,#e4eef0);--mute:light-dark(#4a626b,#9db3ba);
+--deep:#0f3b4a;--water:light-dark(#b9d6de,#15384a);--land:light-dark(#eef0e6,#1d2a26);--river:light-dark(#3f86a0,#5aa7c2);
+--card:light-dark(#ffffff,#112730);--line:light-dark(#d4dfe2,#24414c);--acc:#e8613a;--acc2:light-dark(#b8431f,#ff8a62);
+--open:#1f9d6b;--closed:#c8442f;--check:#d39b00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:30px;margin-bottom:8px}h3{font-size:22px;margin:16px 0 6px}
+a{color:var(--acc2)}
+header{background:var(--deep);color:#eaf4f6;padding:14px 16px 10px}
+header .in{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+header p{margin:0;color:#b6d0d6;font-size:15px}
+#map{height:min(52vh,560px);min-height:320px;background:var(--water);border-bottom:4px solid var(--acc)}
+.leaflet-container{background:var(--water);font:inherit}
+.leaflet-tooltip{font:14px "Source Sans 3",sans-serif}
+.wrap{max-width:1240px;margin:auto;padding:0 16px 40px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:12px 0;position:sticky;top:0;background:var(--bg);z-index:500}
+nav button,.btn,select,input,textarea{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px}
+nav button{flex:none;font-weight:600}
+nav button[aria-pressed=true]{background:var(--deep);color:#fff;border-color:var(--deep)}
+.btn{cursor:pointer;font-weight:600}.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chips button{min-height:44px;border-radius:22px;padding:6px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.list{display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow:auto;padding-right:4px}
+.item{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink);font:inherit;cursor:pointer;min-height:44px}
+.item[aria-current=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.dot{width:12px;height:12px;border-radius:50%}
+.o{background:var(--open)}.c{background:var(--closed)}.k{background:var(--check)}
+.small{font-size:14px;color:var(--mute)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.badge{display:inline-block;padding:2px 10px;border-radius:12px;font-size:14px;font-weight:600;color:#fff}
+.months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;margin:4px 0 2px}
+.months span{font-size:13px;text-align:center;padding:2px 0;border-radius:4px;background:light-dark(#e6eeef,#1a3540);color:var(--mute)}
+.months span.on{background:var(--river);color:#fff}
+.months span.now{outline:2px solid var(--acc)}
+.sp{margin-bottom:10px}
+dl{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 12px;margin:8px 0}
+dt{font-weight:600}dd{margin:0}
+@media(max-width:520px){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:6px}}
+.warn{border-left:4px solid var(--check);padding:6px 10px;background:light-dark(#fff7dd,#2b2610);border-radius:6px;margin:8px 0}
+.bad{border-left-color:var(--closed);background:light-dark(#fdeae6,#2c1612)}
+.bars{display:flex;flex-direction:column;gap:6px}
+.tl{position:relative;height:34px;background:light-dark(#e6eeef,#1a3540);border-radius:6px;overflow:hidden}
+.tl i{position:absolute;top:0;bottom:0;border-radius:4px}
+.tl .maj{background:var(--acc);opacity:.85}.tl .min{background:var(--river);opacity:.8}.tl .day{background:light-dark(#fff3c4,#3a3417);opacity:.9}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.big{font-family:"Barlow Condensed",sans-serif;font-size:40px;font-weight:600;line-height:1}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.setup{border-top:1px solid var(--line);padding:14px 0}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:15px}
+form .cols{margin-bottom:10px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.hide{display:none!important}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:10px 16px;border-radius:10px;z-index:2000;max-width:90vw}
+svg text{fill:var(--mute);font-size:12px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="in"><h1>PNW fishing map</h1><p>Rivers, lakes, salt and shellfish within about 90 minutes of Granite Falls. Rules as checked on the date shown for each water.</p></div></header>
+<div id="map" role="region" aria-label="Map of waters"></div>
+<div class="wrap">
+<nav aria-label="Sections">
+<button data-v="waters" aria-pressed="true">Waters</button>
+<button data-v="bite">Bite times and tides</button>
+<button data-v="setups">Setups</button>
+<button data-v="log">Catch log</button>
+<button data-v="trip">Trip and day out</button>
+<button data-v="gear">My gear</button>
+</nav>
+
+<section id="v-waters">
+<div class="row chips" id="kinds" role="group" aria-label="Filter by type">
+<button data-k="all" aria-pressed="true">All</button><button data-k="river">Rivers and streams</button><button data-k="lake">Lakes</button><button data-k="salt">Salt and piers</button><button data-k="beach">Shellfish beaches</button>
+</div>
+<div class="row" style="margin:10px 0">
+<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="fOpen" style="min-height:auto;width:22px;height:22px"> Open now only</label>
+<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="fLesser" style="min-height:auto;width:22px;height:22px"> Lesser-known</label>
+<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="fFav" style="min-height:auto;width:22px;height:22px"> Favorites</label>
+<input id="q" type="search" placeholder="Search waters or species" aria-label="Search waters or species" style="flex:1 1 220px">
+</div>
+<p class="small" id="count"></p>
+<div class="grid">
+<div class="list" id="list"></div>
+<div class="panel" id="detail"><h2>Pick a water</h2><p>Tap a dot on the map or a name in the list. Green is open, red is closed, amber means check before you go.</p><p class="small">Statuses come from WDFW and DOH as of the date on each water. Rules change, often with little notice, so press <b>Check now</b> on a water before a trip.</p></div>
+</div>
+</section>
+
+<section id="v-bite" class="hide">
+<div class="panel">
+<div class="row" style="justify-content:space-between"><h2 id="biteTitle">Bite times</h2>
+<div class="row"><input type="date" id="biteDate" aria-label="Date"><button class="btn" id="bitePrev" aria-label="Previous day">Prev</button><button class="btn" id="biteNext" aria-label="Next day">Next</button></div></div>
+<p class="small" id="biteWhere"></p>
+<div class="cols" id="biteStats"></div>
+<h3>Best windows</h3>
+<div class="tl" id="biteBar" aria-hidden="true"></div>
+<div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
+<div id="biteList" style="margin-top:10px"></div>
+<p class="small">Orange bars are major solunar periods (moon overhead or underfoot), blue are minor (moonrise, moonset), shaded is daylight. Times are Pacific. Solunar is a rule of thumb: tide, light and river level usually matter more.</p>
+<h3>Tides</h3>
+<p class="small" id="tideWhere"></p>
+<svg id="tideSvg" width="100%" height="150" role="img" aria-label="Tide curve"></svg>
+<div id="tideList"></div>
+<p class="small">Predicted from NOAA harmonic constants (heights in feet above mean lower low water). Not for navigation; check NOAA before a minus-tide dig.</p>
+</div>
+</section>
+
+<section id="v-setups" class="hide">
+<div class="panel">
+<h2>Rod, reel and rig setups</h2>
+<p class="small" id="setupChecked"></p>
+<details open><summary><b>WDFW gear rules that change your rig</b></summary><ul id="gearRules"></ul></details>
+<div class="row chips" id="setupFilter" style="margin-top:10px"></div>
+<div id="setupList"></div>
+</div>
+</section>
+
+<section id="v-log" class="hide">
+<div class="grid">
+<div class="panel">
+<h2>Log a catch</h2>
+<form id="catchForm">
+<div class="cols">
+<label>Date<input type="date" id="cDate" required></label>
+<label>Time<input type="time" id="cTime"></label>
+<label>Species<input id="cSpecies" list="speciesList" required placeholder="Hatchery steelhead"></label>
+<label>Length (in)<input id="cLen" type="number" step="0.25" min="0" inputmode="decimal"></label>
+<label>Kept or released<select id="cKept"><option>Released</option><option>Kept</option></select></label>
+<label>Method<select id="cMethod"></select></label>
+</div>
+<label>Water<select id="cWater"></select></label>
+<div class="row" style="margin:8px 0"><button type="button" class="btn" id="cPick">Set spot on map</button><span class="small" id="cSpot">Spot: the water's first access point</span></div>
+<label>Notes<textarea id="cNotes" rows="2" placeholder="Flow, color, lure, who you were with"></textarea></label>
+<div class="row" style="margin-top:10px"><button class="btn p" type="submit">Save catch</button><span class="small" id="cMsg"></span></div>
+</form>
+<datalist id="speciesList"></datalist>
+</div>
+<div class="panel">
+<h2>Export to Google My Maps</h2>
+<p>Saves your catch pins and favorite spots as a CSV file (Latitude and Longitude columns). In Google My Maps, create a map, press Import, pick the file, and choose Latitude and Longitude when asked. Copy KML gives the same pins as KML text.</p>
+<div class="row"><button class="btn p" id="kmlSave">Save CSV for My Maps</button><button class="btn" id="kmlCopy">Copy KML</button><a href="https://www.google.com/mymaps" target="_blank" rel="noopener">Open My Maps</a></div>
+<p class="small" id="kmlMsg"></p>
+<h3>Favorite spots</h3>
+<div id="favList" class="small">None yet. Use the star on a water, or add a spot.</div>
+<div class="row" style="margin-top:8px"><input id="favName" placeholder="Name a custom spot" aria-label="Custom spot name" style="flex:1 1 180px"><button class="btn" id="favPick">Pick on map and save</button></div>
+</div>
+</div>
+<div class="panel" style="margin-top:20px">
+<h2>Catches</h2>
+<div id="catchStats" class="cols" style="margin-bottom:10px"></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Species</th><th>Size</th><th>Water</th><th>Method</th><th>Notes</th><th></th></tr></thead><tbody id="catchRows"></tbody></table></div>
+</div>
+</section>
+
+<section id="v-trip" class="hide">
+<div class="grid">
+<div class="panel">
+<h2>Trip</h2>
+<p>Drop a pin anywhere, set the dates and press Research. Claude searches current rules, reports and access for waters around the pin. Trip notes clear themselves the day after the trip ends; your catch pins stay.</p>
+<div class="cols">
+<label>Trip name<input id="tName" placeholder="Olympic Peninsula weekend"></label>
+<label>Start<input type="date" id="tStart"></label>
+<label>End<input type="date" id="tEnd"></label>
+<label>Radius<select id="tRad"><option value="30">30 min drive</option><option value="60" selected>60 min drive</option><option value="90">90 min drive</option></select></label>
+</div>
+<div class="row" style="margin:10px 0"><button class="btn" id="tPick">Drop trip pin on map</button><input id="tLL" placeholder="or lat, lng" aria-label="Trip pin latitude and longitude" style="flex:1 1 160px"></div>
+<div class="row"><button class="btn p" id="tGo">Research this trip</button><button class="btn" id="tEndNow">End trip now</button></div>
+<p class="small" id="tMsg"></p>
+<div id="tripOut"></div>
+</div>
+<div class="panel">
+<h2>Day out</h2>
+<p>Add waters from the Waters tab with <b>Add to day out</b>, then check them all at once before you leave.</p>
+<div id="dayList" class="small">No waters added yet.</div>
+<div class="row" style="margin-top:10px"><button class="btn p" id="dayGo">Check day out waters</button><button class="btn" id="dayClear">Clear list</button></div>
+<p class="small" id="dayMsg"></p>
+<h3>Home pin</h3>
+<p class="small" id="homeTxt">Home pin: Granite Falls town center (default). Drive times in the data are from Granite Falls.</p>
+<button class="btn" id="homePick">Set home pin on map</button>
+</div>
+</div>
+</section>
+
+<section id="v-gear" class="hide">
+<div class="grid">
+<div class="panel">
+<h2>Add gear</h2>
+<p class="small">Enter it here, or send photos in the chat and ask Claude to add them.</p>
+<form id="gearForm">
+<div class="cols">
+<label>Type<select id="gType"><option>Rod</option><option>Reel</option><option>Combo</option><option>Line</option><option>Lures and jigs</option><option>Terminal tackle</option><option>Flies</option><option>Crab gear</option><option>Clam gear</option><option>Other</option></select></label>
+<label>Qty<input id="gQty" type="number" min="1" value="1"></label>
+</div>
+<label>Name<input id="gName" required placeholder="Ugly Stik GX2 9' medium spinning"></label>
+<label style="margin-top:8px">Specs<input id="gSpecs" placeholder="9 ft, medium, fast, 8-17 lb"></label>
+<label style="margin-top:8px">Good for (setups)<select id="gFits" multiple size="5"></select></label>
+<label style="margin-top:8px">Notes<input id="gNotes" placeholder="Needs new line"></label>
+<div class="row" style="margin-top:10px"><button class="btn p" type="submit">Save gear</button><span class="small" id="gMsg"></span></div>
+</form>
+</div>
+<div class="panel">
+<h2>Inventory</h2>
+<div id="gearList" class="small">Empty for now. It fills in after the move.</div>
+</div>
+</div>
+</section>
+<p class="small" id="dbState" style="margin-top:20px"></p>
+<p class="small">Basemap outline: Natural Earth. Tide predictions: NOAA harmonic constants via the Neaps tide database. Rules: WDFW and WA DOH. Drive times are estimates.</p>
+</div>
+<div id="toast" class="hide" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>typeof u==='string'&&/^https:\/\//.test(u)?u:null;
+const TZ='America/Los_Angeles';
+const fmtT=new Intl.DateTimeFormat('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'});
+const fmtD=new Intl.DateTimeFormat('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric'});
+const HOME_DEFAULT={lat:48.084,lng:-121.969,label:'Granite Falls town center (default)'};
+const MONTHS='JFMAMJJASOND'.split('');
+const todayStr=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return p};
+const daysBetween=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),3500)};
+
+let W=[],TIDES=[],SET={setups:[],general:[]},sel=null,kind='all';
+let updates={},favs=[],catches=[],gear=[],trips=[],day=[],home=HOME_DEFAULT;
+let db=null,uid=null,sample=null,downloads=null;
+let pickMode=null;
+
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:true,attributionControl:true,preferCanvas:false}).fitBounds([[47.6,-122.75],[48.98,-121.25]]);
+map.attributionControl.setPrefix(false);map.attributionControl.addAttribution('Outline: Natural Earth');
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=n=>{probe.style.color='var('+n+')';return getComputedStyle(probe).color};
+const base=L.layerGroup().addTo(map),waterLayer=L.layerGroup().addTo(map),myLayer=L.layerGroup().addTo(map),tripLayer=L.layerGroup().addTo(map);
+const statusOf=w=>{const u=updates[w.id];return (u&&u.open)||w.open};
+const cls=s=>s==='open now'?'o':s==='closed now'?'c':'k';
+const colr=s=>css(s==='open now'?'--open':s==='closed now'?'--closed':'--check');
+function drawBase(b){
+  base.clearLayers();
+  L.geoJSON(b.land,{style:{color:css('--line'),weight:1,fillColor:css('--land'),fillOpacity:1},interactive:false}).addTo(base);
+  L.geoJSON(b.lakes,{style:{color:css('--river'),weight:1,fillColor:css('--water'),fillOpacity:1},interactive:false}).addTo(base);
+  L.geoJSON(b.rivers,{style:{color:css('--river'),weight:2},interactive:false}).addTo(base);
+}
+function drawWaters(){
+  waterLayer.clearLayers();
+  for(const w of filtered()){
+    if(w.kind==='info')continue;
+    const s=statusOf(w);
+    const m=L.circleMarker([w.lat,w.lng],{radius:w.id===sel?10:7,color:w.id===sel?css('--acc'):'#fff',weight:2,fillColor:colr(s),fillOpacity:1});
+    m.bindTooltip(w.name+' · '+s).on('click',()=>{if(pickMode)return;select(w.id,true)});
+    m.addTo(waterLayer);
+  }
+}
+function drawMine(){
+  myLayer.clearLayers();
+  const star=L.divIcon({className:'',html:'<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.3 4.6 1.6 7.1L12 17.6 5.7 21.3l1.6-7.1L2 9.6 9 9z" fill="#e8613a" stroke="#fff" stroke-width="1.5"/></svg>',iconSize:[22,22],iconAnchor:[11,11]});
+  const fish=L.divIcon({className:'',html:'<svg width="22" height="16" viewBox="0 0 30 20"><path d="M2 10c6-8 16-8 20 0-4 8-14 8-20 0zm20 0l7-6v12z" fill="#0f3b4a" stroke="#fff" stroke-width="1.5"/></svg>',iconSize:[22,16],iconAnchor:[11,8]});
+  const homeI=L.divIcon({className:'',html:'<svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z" fill="#fff" stroke="#0f3b4a" stroke-width="2"/></svg>',iconSize:[22,22],iconAnchor:[11,11]});
+  L.marker([home.lat,home.lng],{icon:homeI,keyboard:false}).bindTooltip('Home pin').addTo(myLayer);
+  for(const f of favs)if(isFinite(f.lat))L.marker([f.lat,f.lng],{icon:star}).bindTooltip('Favorite: '+f.name).addTo(myLayer);
+  for(const c of catches)if(isFinite(c.lat))L.marker([c.lat,c.lng],{icon:fish}).bindTooltip(c.species+' · '+c.date).addTo(myLayer);
+}
+function drawTrips(){
+  tripLayer.clearLayers();
+  for(const t of trips){
+    L.circle([t.lat,t.lng],{radius:(t.radius||60)*1100,color:css('--acc'),weight:1,fillOpacity:.05,interactive:false}).addTo(tripLayer);
+    L.circleMarker([t.lat,t.lng],{radius:6,color:css('--acc'),fillColor:css('--acc'),fillOpacity:1}).bindTooltip('Trip: '+t.name).addTo(tripLayer);
+    for(const w of (t.waters||[]))if(isFinite(w.lat))L.circleMarker([w.lat,w.lng],{radius:6,color:css('--acc'),weight:2,fillColor:colr(w.open),fillOpacity:1,dashArray:'2 2'}).bindTooltip('Trip: '+w.name+' · '+w.open).addTo(tripLayer);
+  }
+}
+map.on('click',e=>{
+  if(!pickMode)return;const ll={lat:+e.latlng.lat.toFixed(5),lng:+e.latlng.lng.toFixed(5)};const m=pickMode;pickMode=null;map.getContainer().style.cursor='';m(ll);
+});
+function pick(msg,fn){pickMode=fn;map.getContainer().style.cursor='crosshair';toast(msg);document.getElementById('map').scrollIntoView({behavior:'smooth'})}
+
+/* ---------- waters list and detail ---------- */
+const kindGroup=w=>w.kind==='stream'||w.kind==='river'?'river':w.kind==='lake'||w.kind==='pond'?'lake':w.kind==='beach'?'beach':'salt';
+function filtered(){
+  const q=$('q').value.trim().toLowerCase(),fo=$('fOpen').checked,fl=$('fLesser').checked,ff=$('fFav').checked;
+  return W.filter(w=>(kind==='all'||kindGroup(w)===kind||w.kind==='info'&&kind==='salt')
+    &&(!fo||statusOf(w)==='open now')&&(!fl||w.lesser_known)&&(!ff||favs.some(f=>f.waterId===w.id))
+    &&(!q||(w.name+' '+(w.species||[]).map(s=>s.name).join(' ')+' '+w.region).toLowerCase().includes(q)));
+}
+function renderList(){
+  const L2=filtered().sort((a,b)=>(a.drive_min??999)-(b.drive_min??999));
+  $('count').textContent=L2.length+' of '+W.length+' waters, nearest drive first';
+  $('list').innerHTML=L2.map(w=>{const s=statusOf(w);return `<button class="item" data-id="${esc(w.id)}" aria-current="${w.id===sel}"><span class="dot ${cls(s)}" title="${esc(s)}"></span><span><b>${esc(w.name)}</b>${favs.some(f=>f.waterId===w.id)?' ★':''}<br><span class="small">${esc(w.region)}${w.lesser_known?' · lesser-known':''}</span></span><span class="small">${w.drive_min!=null?esc(w.drive_min)+' min':''}</span></button>`}).join('');
+  drawWaters();
+}
+$('list').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)select(b.dataset.id,false)});
+function monthsRow(ms){const now=new Date().getMonth()+1;return '<div class="months">'+MONTHS.map((m,i)=>`<span class="${(ms||[]).includes(i+1)?'on':''} ${i+1===now?'now':''}">${m}</span>`).join('')+'</div>'}
+function field(lbl,v){return v?`<dt>${esc(lbl)}</dt><dd>${esc(v)}</dd>`:''}
+function srcLinks(arr){const a=(arr||[]).map(safeUrl).filter(Boolean);return a.length?'<p class="small">Sources: '+a.map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a>`).join(', ')+'</p>':''}
+function select(id,fromMap){
+  sel=id;const w=W.find(x=>x.id===id);if(!w)return;
+  const u=updates[id],s=statusOf(w),checked=(u&&u.checked)||w.rules_checked,age=checked?daysBetween(checked,todayStr()):null;
+  const isFav=favs.some(f=>f.waterId===id),inDay=day.some(d=>d.id===id);
+  let h=`<div class="row" style="justify-content:space-between"><h2>${esc(w.name)}</h2><span class="badge ${cls(s)}">${esc(s)}</span></div>
+  <p class="small">${esc(w.region)}${w.marine_area?' · Marine Area '+esc(w.marine_area):''}${w.drive_min!=null?' · about '+esc(w.drive_min)+' min from Granite Falls':''}</p>
+  <div class="row"><button class="btn" id="dFav">${isFav?'★ Favorite':'☆ Add favorite'}</button><button class="btn" id="dDay">${inDay?'In day out':'Add to day out'}</button><button class="btn p" id="dCheck">Check now</button><button class="btn" id="dBite">Bite times here</button></div>
+  <p class="small" id="dCheckMsg">Rules last checked ${esc(checked||'unknown')}${u?' by Check now':''}${age!=null?' ('+age+' days ago)':''}.</p>`;
+  if(age!=null&&age>21)h+=`<div class="warn">These rules are ${age} days old. Seasons and emergency rules change; press Check now before you go.</div>`;
+  if(u&&u.emergency||w.emergency)h+=`<div class="warn bad"><b>Emergency rule:</b> ${esc((u&&u.emergency)||w.emergency)}</div>`;
+  if(w.doh||u&&u.doh){const d=(u&&u.doh)||w.doh;h+=`<div class="warn ${/clos/i.test(d.status||'')?'bad':''}"><b>DOH shellfish safety:</b> ${esc(d.status)}${d.notes?' · '+esc(d.notes):''} <span class="small">(checked ${esc(d.checked||checked)}). Check the DOH map on the day, or call 1-800-562-5632.</span></div>`}
+  if(w.why)h+=`<p><b>Why go:</b> ${esc(w.why)}</p>`;
+  if(w.species&&w.species.length){h+='<h3>What and when</h3>'+w.species.map(sp=>`<div class="sp"><b>${esc(sp.name)}</b> <span class="small">${esc(sp.notes||'')}</span>${monthsRow(sp.months)}</div>`).join('')}
+  h+='<h3>Rules</h3><dl>'+field('Season',(u&&u.season)||w.season)+field('Rules',(u&&u.rules)||w.rules)+field('Stocking',w.stocking)+'</dl>';
+  if(u&&u.reports)h+=`<p><b>Latest report (${esc(u.checked)}):</b> ${esc(u.reports)}</p>`;
+  else if(w.reports)h+=`<p><b>Reports:</b> ${esc(w.reports)}</p>`;
+  h+='<h3>Gear and tips</h3><dl>'+field('Gear',w.gear)+field('Tips',w.tips)+field('Wildlife',w.wildlife)+'</dl>';
+  const sug=SET.setups.filter(st=>matchSetup(st,w)).slice(0,4);
+  if(sug.length)h+='<p><b>Setups for this water:</b> '+sug.map(st=>`<a href="#" data-setup="${esc(st.id)}">${esc(st.method)} (${esc(st.target)})</a>`).join(' · ')+'</p>';
+  if(w.access&&w.access.length){h+='<h3>Access</h3>'+w.access.map(a=>`<p><b>${esc(a.name)}</b><br><span class="small">${esc(a.parking||'')}${a.notes?' · '+esc(a.notes):''}</span><br><a href="https://www.google.com/maps/dir/?api=1&destination=${+a.lat},${+a.lng}" target="_blank" rel="noopener">Directions in Google Maps</a></p>`).join('')}
+  h+=srcLinks([...(w.sources||[]),...((u&&u.sources)||[])]);
+  const d=$('detail');d.innerHTML=h;
+  $('dFav').onclick=()=>toggleFav(w);$('dDay').onclick=()=>toggleDay(w);$('dCheck').onclick=()=>checkWater(w,$('dCheckMsg'));
+  $('dBite').onclick=()=>{biteAt={lat:w.lat,lng:w.lng,name:w.name,w};show('bite')};
+  d.querySelectorAll('[data-setup]').forEach(a=>a.onclick=e=>{e.preventDefault();show('setups');const el=$('s-'+a.dataset.setup);if(el)el.scrollIntoView({behavior:'smooth'})});
+  renderList();
+  if(fromMap)d.scrollIntoView({behavior:'smooth',block:'start'});else map.panTo([w.lat,w.lng]);
+  biteAt={lat:w.lat,lng:w.lng,name:w.name,w};
+}
+function matchSetup(st,w){
+  const sp=(w.species||[]).map(s=>s.name.toLowerCase()).join(' ');const k=kindGroup(w);
+  const t=st.target.toLowerCase();
+  if(k==='beach')return /crab|clam|oyster/.test(t)&&(/crab/.test(t)&&/crab/.test(sp)||/clam/.test(t)&&/clam/.test(sp)||/oyster/.test(t)&&/oyster/.test(sp));
+  if(k==='salt')return ['salmon-jig','mooch','squid','perch-flat','crab','fly-trout'].includes(st.id)&&t.split(/[ ,()]+/).some(x=>x.length>3&&sp.includes(x.replace(/s$/,'')));
+  if(k==='lake')return ['lake-trout-bait','kokanee','lake-troll','bass','fly-trout'].includes(st.id)&&(st.id!=='kokanee'||/kokanee/.test(sp))&&(st.id!=='bass'||/bass|perch/.test(sp));
+  return ['steel-drift','steel-float','plunk','spoon-spin','light-spin','fly-trout','fly-steel'].includes(st.id)&&(!/steelhead/.test(t)||/steelhead/.test(sp));
+}
+$('kinds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;kind=b.dataset.k;$('kinds').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderList()});
+['fOpen','fLesser','fFav'].forEach(i=>$(i).addEventListener('change',renderList));$('q').addEventListener('input',renderList);
+
+/* ---------- tabs ---------- */
+function show(v){document.querySelectorAll('section[id^=v-]').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+v));document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));if(v==='bite')renderBite();try{localStorage.setItem('pnwTab',v)}catch(e){}}
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
+
+/* ---------- astronomy (after SunCalc, V. Agafonkin, BSD) ---------- */
+const rad=Math.PI/180,dayMs=864e5,J1970=2440588,J2000=2451545,e0=rad*23.4397;
+const toDays=d=>d/dayMs-0.5+J1970-J2000;
+const ra=(l,b)=>Math.atan2(Math.sin(l)*Math.cos(e0)-Math.tan(b)*Math.sin(e0),Math.cos(l));
+const decl=(l,b)=>Math.asin(Math.sin(b)*Math.cos(e0)+Math.cos(b)*Math.sin(e0)*Math.sin(l));
+const alt=(H,phi,dec)=>Math.asin(Math.sin(phi)*Math.sin(dec)+Math.cos(phi)*Math.cos(dec)*Math.cos(H));
+const sid=(d,lw)=>rad*(280.16+360.9856235*d)-lw;
+function sunC(d){const M=rad*(357.5291+0.98560028*d),C=rad*(1.9148*Math.sin(M)+0.02*Math.sin(2*M)+0.0003*Math.sin(3*M)),L=M+C+rad*102.9372+Math.PI;return{dec:decl(L,0),ra:ra(L,0)}}
+function moonC(d){const L=rad*(218.316+13.176396*d),M=rad*(134.963+13.064993*d),F=rad*(93.272+13.229350*d),l=L+rad*6.289*Math.sin(M),b=rad*5.128*Math.sin(F),dt=385001-20905*Math.cos(M);return{ra:ra(l,b),dec:decl(l,b),dist:dt}}
+const sunAlt=(t,lat,lng)=>{const d=toDays(t),c=sunC(d);return alt(sid(d,rad*-lng)-c.ra,rad*lat,c.dec)};
+const moonAlt=(t,lat,lng)=>{const d=toDays(t),c=moonC(d);return alt(sid(d,rad*-lng)-c.ra,rad*lat,c.dec)};
+function moonIllum(t){const d=toDays(t),s=sunC(d),m=moonC(d),sd=149598000,phi=Math.acos(Math.sin(s.dec)*Math.sin(m.dec)+Math.cos(s.dec)*Math.cos(m.dec)*Math.cos(s.ra-m.ra)),inc=Math.atan2(sd*Math.sin(phi),m.dist-sd*Math.cos(phi)),ang=Math.atan2(Math.cos(s.dec)*Math.sin(s.ra-m.ra),Math.sin(s.dec)*Math.cos(m.dec)-Math.cos(s.dec)*Math.sin(m.dec)*Math.cos(s.ra-m.ra));return{fraction:(1+Math.cos(inc))/2,phase:0.5+0.5*inc*(ang<0?-1:1)/Math.PI}}
+function ptMidnight(ds){const [y,m,d]=ds.split('-').map(Number);let t=Date.UTC(y,m-1,d,8);const h=+new Intl.DateTimeFormat('en-US',{timeZone:TZ,hour:'numeric',hourCycle:'h23'}).format(new Date(t));if(h)t-=h*36e5;return t}
+function dayEvents(ds,lat,lng){
+  const t0=ptMidnight(ds),t1=ptMidnight(addDay(ds,1)),step=5*6e4,ev={sunrise:null,sunset:null,moonrise:null,moonset:null,transit:null,under:null};
+  let ps=null,pm=null,maxA=-9,minA=9;const h0s=-0.833*rad,h0m=0.133*rad;
+  for(let t=t0;t<=t1;t+=step){const s=sunAlt(t,lat,lng),m=moonAlt(t,lat,lng);
+    if(ps!=null){if(ps<h0s&&s>=h0s&&!ev.sunrise)ev.sunrise=t;if(ps>=h0s&&s<h0s&&!ev.sunset)ev.sunset=t;if(pm<h0m&&m>=h0m&&!ev.moonrise)ev.moonrise=t;if(pm>=h0m&&m<h0m&&!ev.moonset)ev.moonset=t}
+    if(m>maxA){maxA=m;ev.transit=t}if(m<minA){minA=m;ev.under=t}ps=s;pm=m}
+  if(ev.transit<=t0+step||ev.transit>=t1-step)ev.transit=null;if(ev.under<=t0+step||ev.under>=t1-step)ev.under=null;
+  return{t0,t1,...ev,illum:moonIllum(t0+12*36e5)};
+}
+function addDay(ds,n){const [y,m,d]=ds.split('-').map(Number);const x=new Date(Date.UTC(y,m-1,d+n));return x.toISOString().slice(0,10)}
+const phaseName=p=>p<.03||p>.97?'New moon':p<.22?'Waxing crescent':p<.28?'First quarter':p<.47?'Waxing gibbous':p<.53?'Full moon':p<.72?'Waning gibbous':p<.78?'Last quarter':'Waning crescent';
+
+/* ---------- bite view ---------- */
+let biteAt=null;
+$('biteDate').value=todayStr();
+$('biteDate').addEventListener('change',renderBite);
+$('bitePrev').onclick=()=>{$('biteDate').value=addDay($('biteDate').value||todayStr(),-1);renderBite()};
+$('biteNext').onclick=()=>{$('biteDate').value=addDay($('biteDate').value||todayStr(),1);renderBite()};
+function renderBite(){
+  const at=biteAt||{lat:home.lat,lng:home.lng,name:'Home pin'};const ds=$('biteDate').value||todayStr();
+  const E=dayEvents(ds,at.lat,at.lng),span=E.t1-E.t0,pct=t=>((t-E.t0)/span*100);
+  $('biteTitle').textContent='Bite times · '+fmtD.format(new Date(E.t0+12*36e5));
+  $('biteWhere').textContent='For '+at.name+'. Pick a water and press Bite times here to change.';
+  const win=[];
+  if(E.transit)win.push({k:'Major',t:E.transit,a:E.transit-36e5,b:E.transit+36e5,why:'moon overhead'});
+  if(E.under)win.push({k:'Major',t:E.under,a:E.under-36e5,b:E.under+36e5,why:'moon underfoot'});
+  if(E.moonrise)win.push({k:'Minor',t:E.moonrise,a:E.moonrise-18e5,b:E.moonrise+18e5,why:'moonrise'});
+  if(E.moonset)win.push({k:'Minor',t:E.moonset,a:E.moonset-18e5,b:E.moonset+18e5,why:'moonset'});
+  for(const w of win){w.light=[E.sunrise,E.sunset].some(s=>s&&Math.abs(s-w.t)<=75*6e4)}
+  win.sort((a,b)=>a.t-b.t);
+  const f=E.illum.fraction,ph=E.illum.phase;let score=1+(f>.9||f<.1?2:f>.75||f<.25?1:0)+(win.some(w=>w.light&&w.k==='Major')?1:0);score=Math.min(4,score);
+  const rating=['','Fair','Good','Better','Best'][score];
+  $('biteStats').innerHTML=[['Day rating',rating],['Sunrise',E.sunrise?fmtT.format(E.sunrise):'—'],['Sunset',E.sunset?fmtT.format(E.sunset):'—'],['Moon',phaseName(ph)+', '+Math.round(f*100)+'%']].map(([a,b])=>`<div><div class="small">${a}</div><div class="big">${esc(b)}</div></div>`).join('');
+  let bar='';if(E.sunrise&&E.sunset)bar+=`<i class="day" style="left:${pct(E.sunrise)}%;width:${pct(E.sunset)-pct(E.sunrise)}%"></i>`;
+  for(const w of win)bar+=`<i class="${w.k==='Major'?'maj':'min'}" style="left:${Math.max(0,pct(w.a))}%;width:${Math.min(100,pct(w.b))-Math.max(0,pct(w.a))}%"></i>`;
+  $('biteBar').innerHTML=bar;
+  $('biteList').innerHTML=win.map(w=>`<p style="margin:4px 0"><b>${w.k}</b> ${fmtT.format(w.a)} to ${fmtT.format(w.b)} <span class="small">(${w.why}${w.light?', overlaps dawn or dusk: the strongest window':''})</span></p>`).join('')||'<p>No solunar periods found for this day.</p>';
+  renderTides(at,E);
+}
+function nearestStation(at){
+  if(!TIDES.length)return null;let best=null,bd=1e9;
+  for(const s of TIDES){const d=Math.hypot(s.lat-at.lat,(s.lng-at.lng)*Math.cos(at.lat*rad));if(d<bd){bd=d;best=s}}
+  return{s:best,km:bd*111};
+}
+const decoded={};
+function tideEx(s){if(decoded[s.id])return decoded[s.id];let t=s.t0;const out=s.ex.split(';').filter(Boolean).map(x=>{const [dt,hv]=x.split(',');t+=+dt;return{t:t*6e4,h:parseInt(hv,10)/10,hi:hv.endsWith('H')}});return decoded[s.id]=out}
+function renderTides(at,E){
+  const n=nearestStation(at);const svg=$('tideSvg');
+  if(!n){$('tideWhere').textContent='Tide data not loaded.';return}
+  $('tideWhere').textContent=`Nearest station: ${n.s.name}, about ${Math.round(n.km)} km away.`+(n.km>40?' Far inland, so tides matter little here unless you fish tidewater.':'');
+  const ex=tideEx(n.s);const i0=ex.findIndex(e=>e.t>=E.t0);
+  if(i0<0){$('tideList').textContent='No tide predictions for this date (data runs through 2027).';svg.innerHTML='';return}
+  const seg=ex.slice(Math.max(0,i0-1),ex.findIndex(e=>e.t>E.t1)+1||undefined);const today=seg.filter(e=>e.t>=E.t0&&e.t<E.t1);
+  $('tideList').innerHTML='<div class="cols">'+today.map(e=>`<div><div class="small">${e.hi?'High':'Low'}</div><div class="big" style="font-size:30px">${fmtT.format(e.t)}</div><div class="small">${e.h.toFixed(1)} ft${!e.hi&&e.h<0?' · minus tide':''}</div></div>`).join('')+'</div>';
+  const Wd=svg.clientWidth||600,H=150,pad=18;
+  const hs=seg.map(e=>e.h),mn=Math.min(...hs,0),mx=Math.max(...hs);
+  const x=t=>pad+(t-E.t0)/(E.t1-E.t0)*(Wd-2*pad),y=h=>H-pad-(h-mn)/(mx-mn||1)*(H-2*pad);
+  let p='';for(let t=E.t0;t<=E.t1;t+=15*6e4){let k=seg.findIndex(e=>e.t>t);if(k<1)continue;const a=seg[k-1],b=seg[k];const h=a.h+(b.h-a.h)*(1-Math.cos(Math.PI*(t-a.t)/(b.t-a.t)))/2;p+=(p?'L':'M')+x(t).toFixed(1)+' '+y(h).toFixed(1)}
+  svg.setAttribute('viewBox',`0 0 ${Wd} ${H}`);
+  svg.innerHTML=`<line x1="${pad}" x2="${Wd-pad}" y1="${y(0)}" y2="${y(0)}" stroke="${css('--line')}"/><path d="${p}" fill="none" stroke="${css('--river')}" stroke-width="3"/>`+today.map(e=>`<circle cx="${x(e.t)}" cy="${y(e.h)}" r="4" fill="${css('--acc')}"/>`).join('')+`<text x="${pad}" y="${H-2}">12a</text><text x="${Wd/2-10}" y="${H-2}">12p</text><text x="${pad}" y="${y(0)-4}">0 ft</text>`;
+}
+const tideRO=new ResizeObserver(()=>{if(!$('v-bite').classList.contains('hide'))renderBite()});tideRO.observe($('tideSvg'));
+
+/* ---------- setups ---------- */
+let setupF='All';
+function renderSetups(){
+  $('setupChecked').textContent='Gear rules checked against WDFW '+(SET.checked||'')+'. A water\'s own listing always wins; check it on the Waters tab.';
+  $('gearRules').innerHTML=SET.general.map(g=>`<li>${esc(g)}</li>`).join('');
+  const groups=['All','River','Lake','Salt','Shellfish'];
+  $('setupFilter').innerHTML=groups.map(g=>`<button data-g="${g}" aria-pressed="${g===setupF}">${g}</button>`).join('');
+  const grp=s=>['crab','clams','oysters'].includes(s.id)?'Shellfish':['salmon-jig','mooch','squid','perch-flat'].includes(s.id)?'Salt':['lake-trout-bait','kokanee','lake-troll','bass'].includes(s.id)?'Lake':'River';
+  $('setupList').innerHTML=SET.setups.filter(s=>setupF==='All'||grp(s)===setupF).map(s=>{
+    const mine=gear.filter(g=>(g.fits||[]).includes(s.id));
+    const rows=[['Rod',s.rod],['Reel',s.reel],['Line',s.line],['Leader',s.leader]].filter(r=>r[1]&&r[1]!=='None');
+    return `<div class="setup" id="s-${esc(s.id)}"><h3>${esc(s.target)} · ${esc(s.method)}</h3><p class="small">${esc(s.where)}</p><dl>${rows.map(r=>field(r[0],r[1])).join('')}${field(s.rod==='None'?'Gear':'Rig',s.rig)}</dl><div class="warn"><b>Rules:</b> ${esc(s.rules)}</div><p class="small">${mine.length?'From your gear: '+mine.map(g=>esc(g.name)).join(', '):'Nothing in your gear marked for this yet.'}</p></div>`}).join('');
+}
+$('setupFilter').addEventListener('click',e=>{const b=e.target.closest('button');if(b){setupF=b.dataset.g;renderSetups()}});
+
+/* ---------- catches and favorites ---------- */
+let catchSpot=null;
+$('cDate').value=todayStr();
+function fillForms(){
+  const ws=[...W].filter(w=>w.kind!=='info').sort((a,b)=>a.name.localeCompare(b.name));
+  $('cWater').innerHTML='<option value="">Other or trip water</option>'+ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('');
+  $('cMethod').innerHTML=['', ...SET.setups.map(s=>s.method+' · '+s.target)].map(m=>`<option>${esc(m)}</option>`).join('');
+  const sp=new Set();W.forEach(w=>(w.species||[]).forEach(s=>sp.add(s.name)));$('speciesList').innerHTML=[...sp].sort().map(s=>`<option value="${esc(s)}">`).join('');
+  $('gFits').innerHTML=SET.setups.map(s=>`<option value="${esc(s.id)}">${esc(s.method)} · ${esc(s.target)}</option>`).join('');
+}
+$('cPick').onclick=()=>pick('Tap the map where you caught it',ll=>{catchSpot=ll;$('cSpot').textContent=`Spot: ${ll.lat}, ${ll.lng}`;show('log')});
+$('catchForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db){$('cMsg').textContent='Saving needs you signed in to Claude.';return}
+  const w=W.find(x=>x.id===$('cWater').value);let ll=catchSpot;if(!ll&&w){const a=(w.access||[])[0];ll=a?{lat:a.lat,lng:a.lng}:{lat:w.lat,lng:w.lng}}
+  const activeTrip=trips.find(t=>t.start<=$('cDate').value&&t.end>=$('cDate').value);
+  const c={date:$('cDate').value,time:$('cTime').value,species:$('cSpecies').value.trim(),length:$('cLen').value?+$('cLen').value:null,kept:$('cKept').value,method:$('cMethod').value,waterId:w?w.id:'',waterName:w?w.name:(activeTrip?activeTrip.name:''),lat:ll?ll.lat:null,lng:ll?ll.lng:null,notes:$('cNotes').value.trim(),tripId:activeTrip?activeTrip.id:'',saved:new Date().toISOString()};
+  try{await col('catches').add(c);$('cMsg').textContent='Saved.';$('cSpecies').value='';$('cLen').value='';$('cNotes').value='';catchSpot=null;$('cSpot').textContent="Spot: the water's first access point"}catch(err){$('cMsg').textContent='Could not save: '+(err.message||err.code)}
+});
+function renderCatches(){
+  const rows=[...catches].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  $('catchRows').innerHTML=rows.map(c=>`<tr><td>${esc(c.date)} ${esc(c.time||'')}</td><td>${esc(c.species)}</td><td>${c.length?esc(c.length)+' in':''} ${esc(c.kept)}</td><td>${esc(c.waterName)}</td><td>${esc(c.method)}</td><td>${esc(c.notes)}</td><td><button class="btn" data-del="${esc(c.id)}" aria-label="Delete catch">Delete</button></td></tr>`).join('')||'<tr><td colspan="7">No catches yet.</td></tr>';
+  const by={};catches.forEach(c=>by[c.species]=(by[c.species]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];
+  $('catchStats').innerHTML=[['Catches',catches.length],['Kept',catches.filter(c=>c.kept==='Kept').length],['Top species',top?top[0]:'—']].map(([a,b])=>`<div><div class="small">${a}</div><div class="big">${esc(b)}</div></div>`).join('');
+}
+$('catchRows').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(b.dataset.armed){await col('catches').doc(b.dataset.del).delete().catch(()=>toast('Delete failed'))}else{b.dataset.armed=1;b.textContent='Tap to confirm';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Delete'}},4000)}});
+async function toggleFav(w){
+  if(!db){toast('Favorites need you signed in to Claude.');return}
+  const f=favs.find(f=>f.waterId===w.id);
+  try{if(f)await col('favs').doc(f.id).delete();else{const a=(w.access||[])[0]||w;await col('favs').doc(w.id).set({waterId:w.id,name:w.name,lat:a.lat,lng:a.lng,notes:''})}}catch(e){toast('Could not save favorite')}
+}
+$('favPick').onclick=()=>{const n=$('favName').value.trim();if(!n){toast('Name the spot first');return}pick('Tap the map to place '+n,async ll=>{try{await col('favs').add({waterId:'',name:n,lat:ll.lat,lng:ll.lng,notes:''});$('favName').value='';show('log')}catch(e){toast('Could not save spot')}})};
+function renderFavs(){
+  $('favList').innerHTML=favs.length?favs.map(f=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span>★ ${esc(f.name)}</span><button class="btn" data-unfav="${esc(f.id)}">Remove</button></div>`).join(''):'None yet. Use the star on a water, or add a spot.';
+}
+$('favList').addEventListener('click',e=>{const b=e.target.closest('[data-unfav]');if(b)col('favs').doc(b.dataset.unfav).delete().catch(()=>toast('Remove failed'))});
+
+/* ---------- CSV + KML ---------- */
+function csvOut(){
+  const q=v=>typeof v==='number'?String(v):'"'+String(v==null?'':v).replace(/"/g,'""').replace(/^[=+\-@]/,"'$&")+'"';
+  const rows=[['Name','Type','Latitude','Longitude','Date','Details']];
+  for(const c of catches.filter(c=>c.lat!=null&&isFinite(c.lat)))rows.push([c.species+' '+c.date,'Catch',+c.lat,+c.lng,c.date,[c.waterName,c.length?c.length+' in':'',c.kept,c.method,c.notes].filter(Boolean).join(' / ')]);
+  for(const f of favs.filter(f=>f.lat!=null&&isFinite(f.lat)))rows.push([f.name,'Favorite spot',+f.lat,+f.lng,'',f.notes||'']);
+  return rows.map(r=>r.map(q).join(',')).join('\r\n');
+}
+function kml(){
+  const x=s=>esc(s);const pm=(n,d,lat,lng,style)=>`<Placemark><name>${x(n)}</name><description>${x(d)}</description><styleUrl>#${style}</styleUrl><Point><coordinates>${+lng},${+lat},0</coordinates></Point></Placemark>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>PNW fishing: catches and spots</name>
+<Style id="catch"><IconStyle><color>ff3a61e8</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/fishing.png</href></Icon></IconStyle></Style>
+<Style id="fav"><IconStyle><color>ff4a3b0f</color><Icon><href>http://maps.google.com/mapfiles/kml/paddle/ylw-stars.png</href></Icon></IconStyle></Style>
+<Folder><name>Catches</name>${catches.filter(c=>isFinite(c.lat)&&c.lat!=null).map(c=>pm(c.species+' '+c.date,[c.waterName,c.length?c.length+' in':'',c.kept,c.method,c.notes].filter(Boolean).join(' · '),c.lat,c.lng,'catch')).join('')}</Folder>
+<Folder><name>Favorite spots</name>${favs.filter(f=>f.lat!=null).map(f=>pm(f.name,f.notes||'',f.lat,f.lng,'fav')).join('')}</Folder>
+</Document></kml>`;
+}
+$('kmlSave').onclick=async()=>{const k=csvOut();if(!downloads){$('kmlMsg').textContent='Saving files is not available here; use Copy KML and paste it into a file named fishing.kml.';return}try{await downloads.save({filename:'pnw-fishing-'+todayStr()+'.csv',data:k});$('kmlMsg').textContent='Saved.'}catch(e){$('kmlMsg').textContent='Not saved ('+(e.code||e.message||'declined')+'). Copy KML works too.'}};
+$('kmlCopy').onclick=async()=>{try{await navigator.clipboard.writeText(kml());$('kmlMsg').textContent='Copied. Paste into a text file named fishing.kml, then import it.'}catch(e){$('kmlMsg').textContent='Copy was blocked by the browser.'}};
+
+/* ---------- Claude checks (button only) ---------- */
+const clip=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+const okOpen=v=>['open now','closed now','check'].includes(v)?v:'check';
+async function checkWater(w,msgEl){
+  if(!sample){msgEl.textContent='Check now needs Claude, which is not available in this view.';return false}
+  msgEl.textContent='Checking current WDFW'+(w.kind==='beach'?' and DOH':'')+' sources… this can take a minute.';
+  const isShell=w.kind==='beach';
+  const prompt=`Today is ${todayStr()} (Pacific time). Check the current Washington sport-fishing status of this public water using current official sources: WDFW (wdfw.wa.gov, its emergency rule changes and news), the WDFW regulations at eregulations.com/washington${isShell?', the WDFW shellfish beach page for this beach, and the Washington DOH Shellfish Safety Map / biotoxin closures for this beach today':''}. Also look for a fishing report from the last 4 weeks.
+Water: ${w.name}. Type: ${w.kind}. Region: ${w.region}.${w.marine_area?' Marine Area '+w.marine_area+'.':''} Location about ${w.lat.toFixed(3)}, ${w.lng.toFixed(3)}.
+Previous notes (may be out of date): season: ${clip(w.season,400)} | rules: ${clip(w.rules,400)}
+Reply with JSON only, no prose, in this shape:
+{"open":"open now"|"closed now"|"check","season":"plain one or two sentences, with dates","rules":"limits, size rules, gear rules such as selective gear, anti-snagging, barbless, night closure","emergency":"any emergency rule in effect now, or empty string","reports":"what is biting lately and where it came from, with date, or empty string","doh":${isShell?'{"status":"open|closed for some species|closed","notes":"which species and why"}':'null'},"sources":["https URLs you used"]}
+Use "check" when sources conflict or you are not sure. Do not guess dates.`;
+  try{
+    const r=await sample.json(prompt,{webSearch:!!(await sample.limits()).webSearch,modelTier:'default'});
+    const u={open:okOpen(r.open),season:clip(r.season,800),rules:clip(r.rules,1200),emergency:clip(r.emergency,600),reports:clip(r.reports,800),doh:r.doh&&typeof r.doh==='object'?{status:clip(r.doh.status,120),notes:clip(r.doh.notes,400),checked:todayStr()}:null,sources:(Array.isArray(r.sources)?r.sources:[]).filter(safeUrl).slice(0,8),checked:todayStr()};
+    updates[w.id]=u;
+    if(db)await col('updates').doc(w.id).set(u).catch(()=>{});
+    msgEl.textContent='Updated '+u.checked+'.';if(sel===w.id)select(w.id,false);else renderList();
+    return true;
+  }catch(e){msgEl.textContent=e.code==='rate_limited'?'Claude is busy; try again in a few minutes.':e.code==='not_granted'?'Check now was not allowed.':'Check failed: '+(e.message||e.code);return false}
+}
+function toggleDay(w){if(day.some(d=>d.id===w.id))day=day.filter(d=>d.id!==w.id);else day.push({id:w.id,name:w.name});saveDay();select(w.id,false)}
+async function saveDay(){renderDay();if(db)await db.doc(`data/users/${uid}/dayout`).set({items:day}).catch(()=>{})}
+function renderDay(){$('dayList').innerHTML=day.length?day.map(d=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span>${esc(d.name)}</span><button class="btn" data-dd="${esc(d.id)}">Remove</button></div>`).join(''):'No waters added yet.'}
+$('dayList').addEventListener('click',e=>{const b=e.target.closest('[data-dd]');if(b){day=day.filter(d=>d.id!==b.dataset.dd);saveDay()}});
+$('dayClear').onclick=()=>{day=[];saveDay()};
+$('dayGo').onclick=async()=>{if(!day.length){$('dayMsg').textContent='Add waters first.';return}$('dayGo').disabled=true;let ok=0;for(const [i,d] of day.entries()){const w=W.find(x=>x.id===d.id);if(!w)continue;$('dayMsg').textContent=`Checking ${i+1} of ${day.length}: ${w.name}…`;const tmp={set textContent(v){}};if(await checkWater(w,tmp))ok++}$('dayMsg').textContent=`Checked ${ok} of ${day.length}. Statuses on the map are updated.`;$('dayGo').disabled=false};
+
+/* ---------- trips ---------- */
+let tripPin=null;
+$('tStart').value=todayStr();$('tEnd').value=addDay(todayStr(),2);
+$('tPick').onclick=()=>pick('Tap the map for the trip center (zoom out for farther places)',ll=>{tripPin=ll;$('tLL').value=ll.lat+', '+ll.lng;show('trip')});
+$('tGo').onclick=async()=>{
+  const m=$('tLL').value.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);if(m)tripPin={lat:+m[1],lng:+m[2]};
+  if(!tripPin){$('tMsg').textContent='Drop a pin or type a lat, lng first.';return}
+  if(!sample){$('tMsg').textContent='Research needs Claude, which is not available in this view.';return}
+  if(!db){$('tMsg').textContent='Trips are saved to your account; sign in to Claude first.';return}
+  const name=$('tName').value.trim()||'Trip',start=$('tStart').value,end=$('tEnd').value,radius=+$('tRad').value;
+  if(!start||!end||end<start){$('tMsg').textContent='Set a start and end date.';return}
+  $('tGo').disabled=true;$('tMsg').textContent='Researching waters, rules and reports around the pin. This can take a few minutes.';
+  const prompt=`Plan a fishing and shellfishing trip. Center point: ${tripPin.lat.toFixed(3)}, ${tripPin.lng.toFixed(3)}. Dates: ${start} to ${end}. Range: waters within about ${radius} minutes' drive of the center.
+Using current official sources (state fish and wildlife agency regulations and emergency rules for that state or province, plus its shellfish health or biotoxin authority) and recent fishing reports, find up to 12 public waters (rivers, lakes, saltwater spots, piers, shellfish beaches) worth fishing on those dates. Favor lesser-known spots over famous ones and say why each is worth it. Note wildlife or scenery nearby.
+Reply with JSON only:
+{"summary":"3-5 sentences: what's in season, what's closed, license needed for a nonresident if relevant","waters":[{"name":"","kind":"river|lake|salt|pier|beach","lat":0,"lng":0,"drive_min":0,"open":"open now|closed now|check","season":"dates","species":[{"name":"","months":[1,2]}],"rules":"limits and gear rules","gear":"what to fish with","access":[{"name":"","lat":0,"lng":0,"parking":""}],"why":"","wildlife":"","sources":["https URLs"]}]}
+Use "check" when unsure. Coordinates must be real access points, not guesses; leave access empty if you cannot find one.`;
+  try{
+    const r=await sample.json(prompt,{webSearch:!!(await sample.limits()).webSearch,modelTier:'complex'});
+    const num=v=>typeof v==='number'&&isFinite(v)?v:null;
+    const waters=(Array.isArray(r.waters)?r.waters:[]).slice(0,12).map((w,i)=>({id:'t'+i,name:clip(w.name,120)||'Water',kind:clip(w.kind,10),lat:num(w.lat),lng:num(w.lng),drive_min:num(w.drive_min),open:okOpen(w.open),season:clip(w.season,500),species:(Array.isArray(w.species)?w.species:[]).slice(0,10).map(s=>({name:clip(s&&s.name,80),months:(Array.isArray(s&&s.months)?s.months:[]).filter(n=>n>=1&&n<=12)})),rules:clip(w.rules,800),gear:clip(w.gear,500),access:(Array.isArray(w.access)?w.access:[]).slice(0,4).map(a=>({name:clip(a&&a.name,120),lat:num(a&&a.lat),lng:num(a&&a.lng),parking:clip(a&&a.parking,200)})).filter(a=>a.lat!=null),why:clip(w.why,400),wildlife:clip(w.wildlife,300),sources:(Array.isArray(w.sources)?w.sources:[]).filter(safeUrl).slice(0,5)})).filter(w=>w.lat!=null&&w.lng!=null);
+    const id='trip-'+Date.now();
+    const t={id,name,start,end,radius,lat:tripPin.lat,lng:tripPin.lng,summary:clip(r.summary,1500),waters,researched:todayStr()};
+    await col('trips').doc(id).set(t);
+    $('tMsg').textContent=`Found ${waters.length} waters. They show on the map with dashed rings and clear after ${end}.`;
+  }catch(e){$('tMsg').textContent=e.code==='rate_limited'?'Claude is busy; try again in a few minutes.':'Research failed: '+(e.message||e.code)}
+  $('tGo').disabled=false;
+};
+$('tEndNow').onclick=async()=>{if(!trips.length){$('tMsg').textContent='No trip to end.';return}const b=$('tEndNow');if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to clear trip notes';setTimeout(()=>{delete b.dataset.armed;b.textContent='End trip now'},4000);return}for(const t of trips)await col('trips').doc(t.id).delete().catch(()=>{});b.textContent='End trip now';delete b.dataset.armed;$('tMsg').textContent='Trip notes cleared. Catch pins kept.'};
+function renderTrips(){
+  $('tripOut').innerHTML=trips.map(t=>`<h3>${esc(t.name)} · ${esc(t.start)} to ${esc(t.end)}</h3><p>${esc(t.summary)}</p><p class="small">Researched ${esc(t.researched)}. Clears after ${esc(t.end)}.</p>`+(t.waters||[]).map(w=>`<div class="setup"><div class="row" style="justify-content:space-between"><b>${esc(w.name)}</b><span class="badge ${cls(w.open)}">${esc(w.open)}</span></div><p class="small">${w.drive_min!=null?esc(w.drive_min)+' min from pin · ':''}${esc(w.why)}</p>${(w.species||[]).map(s=>`<div><b>${esc(s.name)}</b>${monthsRow(s.months)}</div>`).join('')}<dl>${field('Season',w.season)}${field('Rules',w.rules)}${field('Gear',w.gear)}${field('Wildlife',w.wildlife)}</dl>${(w.access||[]).map(a=>`<p class="small">${esc(a.name)} · ${esc(a.parking)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${+a.lat},${+a.lng}" target="_blank" rel="noopener">Directions</a></p>`).join('')}${srcLinks(w.sources)}<button class="btn" data-tb="${esc(t.id)}|${esc(w.id)}">Bite times here</button></div>`).join('')).join('');
+}
+$('tripOut').addEventListener('click',e=>{const b=e.target.closest('[data-tb]');if(!b)return;const [tid,wid]=b.dataset.tb.split('|');const w=(trips.find(t=>t.id===tid)?.waters||[]).find(x=>x.id===wid);if(w){biteAt={lat:w.lat,lng:w.lng,name:w.name};show('bite')}});
+
+/* ---------- home ---------- */
+$('homePick').onclick=()=>pick('Tap the map to set your home pin. It stays private to your account.',async ll=>{home={lat:ll.lat,lng:ll.lng,label:'set by you'};renderHome();drawMine();show('trip');if(db)await db.doc(`data/users/${uid}/home`).set(home).catch(()=>toast('Could not save home pin'))});
+function renderHome(){$('homeTxt').textContent='Home pin: '+(home.label||'set by you')+'. Used for bite times when no water is picked. Drive times in the data are from Granite Falls.'}
+
+/* ---------- gear ---------- */
+$('gearForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db){$('gMsg').textContent='Saving needs you signed in to Claude.';return}
+  const g={type:$('gType').value,qty:+$('gQty').value||1,name:$('gName').value.trim(),specs:$('gSpecs').value.trim(),fits:[...$('gFits').selectedOptions].map(o=>o.value),notes:$('gNotes').value.trim(),added:todayStr()};
+  try{await col('gear').add(g);$('gMsg').textContent='Saved.';$('gName').value='';$('gSpecs').value='';$('gNotes').value='';[...$('gFits').options].forEach(o=>o.selected=false)}catch(err){$('gMsg').textContent='Could not save.'}
+});
+function renderGear(){
+  const by={};gear.forEach(g=>(by[g.type]=by[g.type]||[]).push(g));
+  $('gearList').innerHTML=gear.length?Object.entries(by).map(([t,a])=>`<h3>${esc(t)}</h3>`+a.map(g=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span><b>${esc(g.name)}</b>${g.qty>1?' ×'+esc(g.qty):''}<br><span class="small">${esc(g.specs)}${g.notes?' · '+esc(g.notes):''}${(g.fits||[]).length?' · for '+g.fits.map(f=>esc((SET.setups.find(s=>s.id===f)||{}).method||f)).join(', '):''}</span></span><button class="btn" data-gd="${esc(g.id)}">Remove</button></div>`).join('')).join(''):'Empty for now. It fills in after the move.';
+  renderSetups();
+}
+$('gearList').addEventListener('click',e=>{const b=e.target.closest('[data-gd]');if(!b)return;if(b.dataset.armed)col('gear').doc(b.dataset.gd).delete().catch(()=>toast('Remove failed'));else{b.dataset.armed=1;b.textContent='Tap to confirm'}});
+
+/* ---------- data loading ---------- */
+const col=n=>db.collection(`data/users/${uid}/lists/${n}`);
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return r.json()}
+Promise.all([getJSON('waters.json'),getJSON('basemap.json'),getJSON('setups.json')]).then(([w,b,s])=>{
+  W=w;SET=s;drawBase(b);fillForms();renderList();renderSetups();drawMine();
+  let tab='waters';try{tab=localStorage.getItem('pnwTab')||'waters'}catch(e){}show(tab);
+}).catch(e=>{$('count').textContent='Could not load the waters data: '+e.message});
+getJSON('tides.json').then(t=>{TIDES=t.stations||[];if(!$('v-bite').classList.contains('hide'))renderBite()}).catch(()=>{});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{getJSON('basemap.json').then(drawBase);drawWaters();drawMine()});
+new MutationObserver(()=>{getJSON('basemap.json').then(drawBase);drawWaters();drawMine();drawTrips()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+(async()=>{
+  const c=window.claude;if(!c||!c.use){$('dbState').textContent='Running outside Claude: catches, favorites, trips and Check now are off.';return}
+  const [d,u,s,dl]=await Promise.all([c.use('db'),c.use('user'),c.use('sample'),c.use('downloads')]);
+  sample=s;downloads=dl;
+  if(!d||!u){$('dbState').textContent='Sign in to Claude to save catches, favorites, gear and trips.';return}
+  uid=await u.id();if(!uid){$('dbState').textContent='Sign in to Claude to save catches, favorites, gear and trips.';return}
+  db=d;$('dbState').textContent='Loading your saved data…';
+  const timer=setTimeout(()=>$('dbState').textContent='Your saved data can\'t be reached yet; it will appear when it loads.',10000);
+  const done=()=>{clearTimeout(timer);$('dbState').textContent='Your catches, spots, gear and trips are private to your Claude account.'};
+  const sub=(n,fn)=>col(n).onSnapshot(snap=>{if(!snap.metadata.fromCache)done();fn(snap.docs.map(x=>({id:x.id,...x.data()})))},err=>{done();$('dbState').textContent='Saved data error: '+err.code});
+  sub('catches',a=>{catches=a;renderCatches();drawMine()});
+  sub('favs',a=>{favs=a;renderFavs();renderList();drawMine();if(sel)select(sel,false)});
+  sub('gear',a=>{gear=a;renderGear()});
+  sub('updates',a=>{updates={};a.forEach(x=>updates[x.id]=x);renderList();if(sel)select(sel,false)});
+  sub('trips',a=>{
+    const today=todayStr();trips=a.filter(t=>t.end>=today);
+    const stale=a.filter(t=>t.end<today);
+    (async()=>{for(const t of stale)await col('trips').doc(t.id).delete().catch(()=>{})})();
+    renderTrips();drawTrips();
+  });
+  db.doc(`data/users/${uid}/home`).get().then(x=>{if(x.exists){home={...x.data()};renderHome();drawMine()}}).catch(()=>{});
+  db.doc(`data/users/${uid}/dayout`).get().then(x=>{if(x.exists){day=[...(x.data().items||[])];renderDay()}}).catch(()=>{});
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#catchForm input,#catchForm textarea,#catchForm select,#gearForm input,#gearForm select,#tName,#tStart,#tEnd,#tRad,#tLL,#favName').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
